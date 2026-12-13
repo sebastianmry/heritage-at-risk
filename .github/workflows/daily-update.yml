@@ -47,11 +47,19 @@ jobs:
       - name: Install pipeline dependencies
         run: pip install -r requirements-pipeline.txt
 
+      # ucdp.uu.se times out now and then, and auswaertiges-amt.de sometimes
+      # answers with a bot challenge (HTTP 400). Each source therefore gets three
+      # attempts, five minutes apart.
       - name: Ingest time-critical sources
         run: |
-          python ingest_unesco.py --refresh
-          python ingest_aa.py --refresh
-          python ingest_ucdp.py --refresh
+          for script in ingest_unesco.py ingest_aa.py ingest_ucdp.py; do
+            for attempt in 1 2 3; do
+              python "$script" --refresh && break
+              if [ "$attempt" -eq 3 ]; then exit 1; fi
+              echo "$script failed (attempt $attempt), next try in 5 minutes"
+              sleep 300
+            done
+          done
 
       - name: Compute score and export artefacts
         run: |
